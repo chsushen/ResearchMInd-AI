@@ -1,10 +1,34 @@
 import os
 import io
-import json
 import time
-import requests
 import streamlit as st
 import pandas as pd
+
+# Safe relative/direct import of adapter
+try:
+    from .adapter import (
+        get_deployment_mode,
+        get_gemini_api_key,
+        check_health,
+        get_documents,
+        upload_pdf,
+        delete_document,
+        query_rag,
+        compare_documents,
+        extract_bibtex,
+    )
+except ImportError:
+    from adapter import (
+        get_deployment_mode,
+        get_gemini_api_key,
+        check_health,
+        get_documents,
+        upload_pdf,
+        delete_document,
+        query_rag,
+        compare_documents,
+        extract_bibtex,
+    )
 
 # Streamlit Page Config
 st.set_page_config(
@@ -13,9 +37,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-
-# Backend API Configuration
-BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000/api")
 
 # Load Custom CSS
 css_path = os.path.join(os.path.dirname(__file__), "styles", "custom.css")
@@ -28,87 +49,9 @@ if os.path.exists(css_path):
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "api_key" not in st.session_state:
-    st.session_state.api_key = os.getenv("GEMINI_API_KEY", "")
+    st.session_state.api_key = get_gemini_api_key()
 if "comparison_data" not in st.session_state:
     st.session_state.comparison_data = None
-
-
-# Helper API Client Functions
-def check_backend_health():
-    try:
-        r = requests.get(f"{BACKEND_URL}/health", timeout=3)
-        return r.status_code == 200, r.json() if r.status_code == 200 else {}
-    except Exception:
-        return False, {}
-
-
-def fetch_indexed_documents():
-    try:
-        r = requests.get(f"{BACKEND_URL}/documents", timeout=4)
-        return r.json() if r.status_code == 200 else []
-    except Exception:
-        return []
-
-
-def upload_pdf_file(uploaded_file):
-    try:
-        files = {"file": (uploaded_file.name, uploaded_file.getvalue(), "application/pdf")}
-        r = requests.post(f"{BACKEND_URL}/upload", files=files, timeout=60)
-        if r.status_code == 201:
-            return True, r.json()
-        return False, r.json().get("detail", "Upload failed.")
-    except Exception as e:
-        return False, str(e)
-
-
-def delete_document_api(doc_id):
-    try:
-        r = requests.delete(f"{BACKEND_URL}/documents/{doc_id}", timeout=10)
-        return r.status_code == 200
-    except Exception:
-        return False
-
-
-def query_rag_api(query_text, doc_ids=None, api_key=None, history=None):
-    try:
-        payload = {
-            "query": query_text,
-            "doc_ids": doc_ids or None,
-            "gemini_api_key": api_key or None,
-            "conversation_history": history or [],
-            "top_k": 6,
-        }
-        r = requests.post(f"{BACKEND_URL}/query", json=payload, timeout=45)
-        if r.status_code == 200:
-            return True, r.json()
-        return False, r.json().get("detail", "Query failed.")
-    except Exception as e:
-        return False, str(e)
-
-
-def compare_documents_api(doc_ids, dimensions=None, api_key=None):
-    try:
-        payload = {
-            "doc_ids": doc_ids,
-            "dimensions": dimensions,
-            "gemini_api_key": api_key or None,
-        }
-        r = requests.post(f"{BACKEND_URL}/compare", json=payload, timeout=60)
-        if r.status_code == 200:
-            return True, r.json()
-        return False, r.json().get("detail", "Comparison failed.")
-    except Exception as e:
-        return False, str(e)
-
-
-def extract_bibtex_api(doc_id):
-    try:
-        r = requests.post(f"{BACKEND_URL}/extract-bibtex", json={"doc_id": doc_id}, timeout=15)
-        if r.status_code == 200:
-            return True, r.json()
-        return False, r.json().get("detail", "BibTeX extraction failed.")
-    except Exception as e:
-        return False, str(e)
 
 
 # ==============================================================================
@@ -118,13 +61,21 @@ with st.sidebar:
     st.markdown("### 🔬 Research Mind AI")
     st.caption("FAANG-Caliber Academic Research Engine")
 
-    # Backend Connection Status
-    is_healthy, health_info = check_backend_health()
+    # Backend / Embedded Connection Status
+    is_healthy, health_info = check_health()
+    active_mode = health_info.get("mode", "api")
+
     if is_healthy:
-        st.success(f"🟢 Backend Online (Chunks: {health_info.get('total_chunks', 0)})", icon="✅")
+        if active_mode == "embedded":
+            st.success(f"🟢 Demo Engine Active (Embedded • Chunks: {health_info.get('total_chunks', 0)})", icon="⚡")
+            st.caption("Running in-process embedded RAG for Streamlit Community Cloud")
+        else:
+            st.success(f"🟢 Backend Online (API Mode • Chunks: {health_info.get('total_chunks', 0)})", icon="✅")
+            st.caption(f"Connected: `{health_info.get('backend_url', '')}`")
     else:
-        st.warning("🟠 Backend Offline or Initializing...", icon="⚠️")
-        st.caption(f"Target: `{BACKEND_URL}`")
+        st.warning("🟠 Backend Initializing / Offline...", icon="⚠️")
+        if health_info.get("backend_url"):
+            st.caption(f"Target: `{health_info.get('backend_url')}`")
 
     # Gemini API Key Configuration
     st.markdown("---")
@@ -134,7 +85,7 @@ with st.sidebar:
         value=st.session_state.api_key,
         type="password",
         placeholder="AIzaSy...",
-        help="Obtain a free key at https://aistudio.google.com/. If blank, deterministic grounded fallback is used.",
+        help="Configured automatically via Streamlit Secrets or environment variable. If blank, deterministic grounded fallback is used.",
     )
     if key_input != st.session_state.api_key:
         st.session_state.api_key = key_input
@@ -151,7 +102,7 @@ with st.sidebar:
     if uploaded_file is not None:
         if st.button("🚀 Process & Index Paper", use_container_width=True, type="primary"):
             with st.spinner(f"Ingesting '{uploaded_file.name}' with page chunking & hybrid vectors..."):
-                success, res = upload_pdf_file(uploaded_file)
+                success, res = upload_pdf(uploaded_file)
                 if success:
                     st.success(f"Indexed: {res.get('title')}", icon="🎉")
                     st.caption(f"Processed {res.get('pages_processed')} pages ({res.get('chunks_created')} chunks).")
@@ -162,7 +113,7 @@ with st.sidebar:
 
     # Indexed Papers List
     st.markdown("---")
-    docs = fetch_indexed_documents()
+    docs = get_documents()
     st.markdown(f"##### 📚 Indexed Papers ({len(docs)})")
 
     if not docs:
@@ -185,7 +136,7 @@ with st.sidebar:
                 col_del, col_info = st.columns([1, 1])
                 with col_del:
                     if st.button("🗑️ Delete", key=f"del_{doc.get('doc_id')}", use_container_width=True):
-                        if delete_document_api(doc.get("doc_id")):
+                        if delete_document(doc.get("doc_id")):
                             st.toast("Document deleted successfully.")
                             time.sleep(0.5)
                             st.rerun()
@@ -261,7 +212,7 @@ with tab_chat:
                     {"role": m["role"], "content": m["content"]}
                     for m in st.session_state.messages[-6:]
                 ]
-                success, response = query_rag_api(
+                success, response = query_rag(
                     query_text=user_query,
                     doc_ids=selected_doc_ids if selected_doc_ids else None,
                     api_key=st.session_state.api_key,
@@ -333,7 +284,7 @@ with tab_compare:
 
         if st.button("⚡ Generate Comparison Matrix", type="primary", disabled=len(compare_selected) < 2):
             with st.spinner("Extracting comparative dimensions across selected literature..."):
-                success, comp_res = compare_documents_api(
+                success, comp_res = compare_documents(
                     doc_ids=compare_selected,
                     dimensions=selected_dimensions,
                     api_key=st.session_state.api_key,
@@ -404,7 +355,7 @@ with tab_bibtex:
 
         if target_doc_id:
             with st.spinner("Extracting BibTeX metadata..."):
-                success, bib_res = extract_bibtex_api(target_doc_id)
+                success, bib_res = extract_bibtex(target_doc_id)
                 if success:
                     st.code(bib_res.get("bibtex", ""), language="latex")
 
