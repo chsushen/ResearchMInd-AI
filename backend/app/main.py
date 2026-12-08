@@ -18,7 +18,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
-    description="Production-grade, FAANG-caliber RAG engine for academic literature with hybrid search and page-level grounding.",
+    description="RAG prototype for academic PDFs: hybrid (dense + BM25) search with page-level citations.",
     lifespan=lifespan,
 )
 

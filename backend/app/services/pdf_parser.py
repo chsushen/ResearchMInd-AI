@@ -9,7 +9,7 @@ from ..core.config import settings
 
 class PDFParserService:
     """
-    Enterprise-grade PDF ingestion service.
+    PDF ingestion service.
     Supports streaming extraction for 100+ page documents, layout heuristics,
     scanned document detection, and page-preserving chunking.
     """

@@ -18,7 +18,7 @@ from .hybrid_retriever import hybrid_retriever
 
 class RAGEngineService:
     """
-    FAANG-caliber RAG engine orchestrating:
+    RAG engine orchestrating:
     1. Hybrid retrieval (ChromaDB + BM25 + RRF)
     2. Strict citation grounding [Doc X, p. Y]
     3. Multi-document comparative matrices
@@ -26,7 +26,7 @@ class RAGEngineService:
     """
 
     def __init__(self, retriever=None):
-        self.default_model = "gemini-1.5-flash"
+        self.default_model = settings.GEMINI_MODEL
         self.retriever = retriever or hybrid_retriever
 
     def query(
@@ -185,10 +185,9 @@ class RAGEngineService:
         markdown_table = "\n".join(table_lines)
 
         exec_summary = (
-            f"Comparative analysis across {len(docs)} academic papers: "
-            f"{', '.join(f'*{t}*' for t in doc_titles)}. "
-            f"The papers demonstrate distinct approaches toward computational performance, "
-            f"algorithmic robustness, and empirical validation bounds."
+            f"Side-by-side table of the best-matching passage from each of {len(docs)} papers "
+            f"({', '.join(f'*{t}*' for t in doc_titles)}) for each dimension. "
+            f"Passages are retrieved automatically; they are not summarised or compared by a model."
         )
 
         return ComparisonResponse(
@@ -241,12 +240,12 @@ class RAGEngineService:
         retrieved_results: Sequence[tuple[DocumentChunk, float]],
     ) -> str:
         """
-        High-quality grounded synthesis generator for offline/demo/testing modes.
-        Directly cites exact page numbers [Doc Title, p. X].
+        Used when no LLM key is configured: returns the top retrieved passages with their
+        page numbers. It does not summarise or check the passages.
         """
         lines = [
             f"### Scientific Synthesis for Inquiry: *\"{query}\"*\n",
-            "Based on strict retrieval from the indexed academic literature, the following verified insights were extracted:\n",
+            "No LLM is configured, so these are the top retrieved passages (not a summary, not checked):\n",
         ]
 
         for idx, (chunk, score) in enumerate(retrieved_results[:4]):
@@ -255,7 +254,7 @@ class RAGEngineService:
             lines.append(f"{idx+1}. {citation_tag}: {snippet_preview}...")
 
         lines.append(
-            "\n> **Grounding Verification**: All claims above are tied to the exact page references noted in the brackets."
+            "\n> Page numbers show where each passage came from. Read the source before relying on it."
         )
 
         return "\n".join(lines)

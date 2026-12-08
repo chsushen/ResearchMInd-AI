@@ -84,7 +84,7 @@ async def query_rag(request: QueryRequest, http_req: Request):
     """
     Executes hybrid retrieval (ChromaDB dense + BM25 with RRF) and synthesizes
     a strictly grounded answer with page-level citations.
-    Enforces SaaS token-bucket rate limiting (Free vs. Pro).
+    Applies the demo rate limiter (free vs. "pro" header tier; not real billing).
     """
     if not request.query.strip():
         raise HTTPException(status_code=400, detail="Query cannot be empty.")

@@ -1,4 +1,8 @@
-"""Token-Bucket & Session Rate Limiter for SaaS Monetization."""
+"""Demo per-client rate limiter (free vs. "pro" tier).
+
+The tier comes from a request header that any client can set, so this is NOT a
+billing or access-control system; it only demonstrates rate limiting.
+"""
 
 import time
 from threading import Lock

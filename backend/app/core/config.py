@@ -10,6 +10,8 @@ class Settings(BaseSettings):
 
     # Gemini API Key
     GEMINI_API_KEY: str = ""
+    # Model name passed to google-generativeai. Check that it is still available.
+    GEMINI_MODEL: str = "gemini-2.5-flash"
 
     # Server Configuration
     BACKEND_HOST: str = "0.0.0.0"

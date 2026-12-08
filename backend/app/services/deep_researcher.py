@@ -78,6 +78,7 @@ class DeepResearcherService:
                     source_doc_title=chunk.doc_title,
                     source_page=chunk.page_number,
                     corroborated_by=[],
+                    # Retrieval (RRF) score scaled to [0, 1]; NOT a probability that the claim is true.
                     confidence=min(1.0, round(score * 100, 2)),
                 )
                 key_claims.append(claim)
@@ -111,7 +112,14 @@ class DeepResearcherService:
                             keywords = ["accuracy", "performance", "latency", "transformer", "attention", "memory", "baseline"]
                             overlapping_kw = [kw for kw in keywords if kw in text_a and kw in text_b]
 
-                            if overlapping_kw and (("higher" in text_a and "lower" in text_b) or ("outperforms" in text_a and "fails" in text_b) or len(contradictions) == 0):
+                            # Flag only when the passages use opposite wording on a shared keyword.
+                            opposite = (
+                                ("higher" in text_a and "lower" in text_b)
+                                or ("lower" in text_a and "higher" in text_b)
+                                or ("outperforms" in text_a and "fails" in text_b)
+                                or ("fails" in text_a and "outperforms" in text_b)
+                            )
+                            if overlapping_kw and opposite:
                                 contradictions.append(
                                     ContradictionReport(
                                         topic=f"Comparative performance regarding {overlapping_kw[0] if overlapping_kw else 'methodology'}",
@@ -121,7 +129,10 @@ class DeepResearcherService:
                                         finding_b=item_b["claim"][:180],
                                         doc_b_title=item_b["title"],
                                         doc_b_page=item_b["page"],
-                                        contradiction_nature="Divergent empirical results and architectural tradeoffs reported under differing evaluation conditions.",
+                                        contradiction_nature=(
+                                            f"Possible disagreement (keyword heuristic): both passages mention "
+                                            f"'{overlapping_kw[0]}' with opposite wording. Check both sources manually."
+                                        ),
                                     )
                                 )
                                 break
@@ -148,7 +159,7 @@ class DeepResearcherService:
         if active_key and not active_key.startswith("mock") and active_key != "mock-key-for-ci":
             try:
                 genai.configure(api_key=active_key)
-                model = genai.GenerativeModel("gemini-1.5-flash")
+                model = genai.GenerativeModel(settings.GEMINI_MODEL)
                 prompt = (
                     f"Perform deep academic synthesis on topic: '{topic}' across the following papers:\n"
                     f"{comparative_matrix}\n\n"
@@ -184,22 +195,17 @@ class DeepResearcherService:
         claims: list[ClaimVerification],
     ) -> str:
         synthesis_lines = [
-            f"### Deep Research Synthesis: {topic}",
+            f"### Retrieved evidence for: {topic}",
             "",
-            f"A multi-manuscript comparative synthesis was conducted across {len(docs)} peer-reviewed papers. "
-            "The body of literature demonstrates significant consensus on fundamental theoretical principles while highlighting divergent tradeoffs under varying empirical constraints.",
+            f"No LLM is configured, so no synthesis was written. Below are the top retrieved "
+            f"passages from {len(docs)} indexed document(s), with page numbers. They have not "
+            f"been checked or compared.",
             "",
-            "#### Core Empirical Observations",
         ]
         for idx, claim in enumerate(claims[:4], 1):
             synthesis_lines.append(
-                f"{idx}. **{claim.claim_text}** [{claim.source_doc_title}, p. {claim.source_page}]"
+                f"{idx}. {claim.claim_text} [{claim.source_doc_title}, p. {claim.source_page}]"
             )
-        synthesis_lines.extend([
-            "",
-            "#### Methodological Tradeoffs & Consensus",
-            "The evaluated manuscripts confirm that architectural scalability and computational efficiency are heavily dependent on attention sparsity and memory-bandwidth utilization. Future research should prioritize unified evaluation protocols across distributed multi-node clusters.",
-        ])
         return "\n".join(synthesis_lines)
 
 

@@ -59,7 +59,7 @@ if "comparison_data" not in st.session_state:
 # ==============================================================================
 with st.sidebar:
     st.markdown("### 🔬 Research Mind AI")
-    st.caption("FAANG-Caliber Academic Research Engine")
+    st.caption("Hybrid-search Q&A over your PDFs, with page citations")
 
     # Backend / Embedded Connection Status
     is_healthy, health_info = check_health()
@@ -183,7 +183,7 @@ with tab_chat:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
             if msg.get("citations"):
-                with st.expander(f"📚 Grounded Sources ({len(msg['citations'])} page citations verified)", expanded=False):
+                with st.expander(f"📚 Grounded Sources ({len(msg['citations'])} page citations)", expanded=False):
                     for c in msg["citations"]:
                         st.markdown(
                             f"""
@@ -227,7 +227,7 @@ with tab_chat:
                     st.markdown(answer_text)
 
                     if citations:
-                        with st.expander(f"📚 Grounded Sources ({len(citations)} page citations verified • {latency}ms)", expanded=True):
+                        with st.expander(f"📚 Grounded Sources ({len(citations)} page citations • {latency}ms)", expanded=True):
                             for c in citations:
                                 st.markdown(
                                     f"""

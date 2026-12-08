@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "research-mind-ai"
 version = "1.0.0"
-description = "Production-Grade Deep Research & Hybrid RAG SaaS Platform with Parallel RRF and Claim-Level Citations"
+description = "RAG prototype for academic PDFs: hybrid dense + BM25 search (RRF) with page-level citations"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
